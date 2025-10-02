@@ -1,0 +1,336 @@
+-- Mobile Aimbot Mini-GUI for PrismaticaX - NO VISIBLE FOV
+local MobileAimbot = {
+    Enabled = false,
+    ScreenGui = nil,
+    AimConnection = nil,
+    FOV = 80,  -- Уменьшенный FOV
+    TeamCheck = true,
+    Smoothness = 0.7,
+    LockedTarget = nil
+}
+
+-- Создание GUI
+function MobileAimbot:CreateGUI()
+    if self.ScreenGui then
+        self.ScreenGui:Destroy()
+    end
+
+    self.ScreenGui = Instance.new("ScreenGui")
+    self.ScreenGui.Name = "MobileAimbotGUI"
+    self.ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    self.ScreenGui.IgnoreGuiInset = true
+    self.ScreenGui.Parent = game.CoreGui
+
+    -- Главная панель
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Size = UDim2.new(0, 160, 0, 70)
+    mainFrame.Position = UDim2.new(0.02, 0, 0.02, 0)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
+    mainFrame.BackgroundTransparency = 0.1
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Active = true
+    mainFrame.Parent = self.ScreenGui
+
+    -- Стилизация
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(0, 200, 255)
+    stroke.Thickness = 2
+    stroke.Parent = mainFrame
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = mainFrame
+
+    -- Заголовок
+    local title = Instance.new("TextLabel")
+    title.Name = "Title"
+    title.Size = UDim2.new(1, 0, 0.4, 0)
+    title.Position = UDim2.new(0, 0, 0, 0)
+    title.BackgroundTransparency = 1
+    title.Text = "PrX Aimbot"
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.TextScaled = true
+    title.Font = Enum.Font.GothamBold
+    title.Parent = mainFrame
+
+    -- Статус
+    local status = Instance.new("TextLabel")
+    status.Name = "Status"
+    status.Size = UDim2.new(0.5, 0, 0.4, 0)
+    status.Position = UDim2.new(0, 0, 0.5, 0)
+    status.BackgroundTransparency = 1
+    status.Text = "OFF"
+    status.TextColor3 = Color3.fromRGB(255, 80, 80)
+    status.TextScaled = true
+    status.Font = Enum.Font.Gotham
+    status.Parent = mainFrame
+
+    -- Кнопка
+    local toggleBtn = Instance.new("TextButton")
+    toggleBtn.Name = "ToggleBtn"
+    toggleBtn.Size = UDim2.new(0.4, 0, 0.4, 0)
+    toggleBtn.Position = UDim2.new(0.55, 0, 0.5, 0)
+    toggleBtn.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+    toggleBtn.Text = "OFF"
+    toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    toggleBtn.TextScaled = true
+    toggleBtn.Font = Enum.Font.GothamBold
+    toggleBtn.Parent = mainFrame
+
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 6)
+    btnCorner.Parent = toggleBtn
+
+    -- FOV индикатор - СКРЫТЫЙ
+    local fovFrame = Instance.new("Frame")
+    fovFrame.Name = "FOVIndicator"
+    fovFrame.Size = UDim2.new(0, self.FOV * 2, 0, self.FOV * 2)
+    fovFrame.Position = UDim2.new(0.5, -self.FOV, 0.5, -self.FOV)
+    fovFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    fovFrame.BackgroundTransparency = 1
+    fovFrame.BorderSizePixel = 0
+    fovFrame.Visible = false  -- Всегда невидимый
+    fovFrame.Parent = self.ScreenGui
+
+    -- Фикс для идеального круга на всех экранах
+    local aspectRatio = Instance.new("UIAspectRatioConstraint")
+    aspectRatio.AspectRatio = 1
+    aspectRatio.Parent = fovFrame
+
+    local fovStroke = Instance.new("UIStroke")
+    fovStroke.Color = Color3.fromRGB(0, 255, 100)
+    fovStroke.Thickness = 2
+    fovStroke.Transparency = 1  -- Полностью прозрачный
+    fovStroke.Parent = fovFrame
+
+    local fovCorner = Instance.new("UICorner")
+    fovCorner.CornerRadius = UDim.new(1, 0)
+    fovCorner.Parent = fovFrame
+
+    self.MainFrame = mainFrame
+    self.ToggleBtn = toggleBtn
+    self.StatusLabel = status
+    self.FOVIndicator = fovFrame
+end
+
+-- Система перемещения
+function MobileAimbot:SetupDrag()
+    local frame = self.MainFrame
+    local dragging = false
+    local dragStart, startPos
+
+    local function update(input)
+        local delta = input.Position - dragStart
+        local newX = startPos.X.Offset + delta.X
+        local newY = startPos.Y.Offset + delta.Y
+        
+        local viewport = workspace.CurrentCamera.ViewportSize
+        newX = math.clamp(newX, 0, viewport.X - frame.AbsoluteSize.X)
+        newY = math.clamp(newY, 0, viewport.Y - frame.AbsoluteSize.Y)
+        
+        frame.Position = UDim2.new(0, newX, 0, newY)
+    end
+
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            frame.BackgroundTransparency = 0.3
+        end
+    end)
+
+    game:GetService("UserInputService").InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            update(input)
+        end
+    end)
+
+    game:GetService("UserInputService").InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+            frame.BackgroundTransparency = 0.1
+        end
+    end)
+end
+
+-- Включение/выключение
+function MobileAimbot:ToggleAimbot()
+    self.Enabled = not self.Enabled
+    
+    if self.Enabled then
+        self.StatusLabel.Text = "ON"
+        self.StatusLabel.TextColor3 = Color3.fromRGB(80, 255, 80)
+        self.ToggleBtn.Text = "ON"
+        self.ToggleBtn.BackgroundColor3 = Color3.fromRGB(80, 255, 80)
+        -- FOV индикатор остается невидимым
+        self.LockedTarget = nil
+        self:StartAimbot()
+    else
+        self.StatusLabel.Text = "OFF"
+        self.StatusLabel.TextColor3 = Color3.fromRGB(255, 80, 80)
+        self.ToggleBtn.Text = "OFF"
+        self.ToggleBtn.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+        -- FOV индикатор остается невидимым
+        self.LockedTarget = nil
+        self:StopAimbot()
+    end
+end
+
+-- РАБОЧИЙ АИМБОТ
+function MobileAimbot:StartAimbot()
+    if self.AimConnection then return end
+    
+    self.AimConnection = game:GetService("RunService").RenderStepped:Connect(function()
+        if not self.Enabled then return end
+        
+        local localPlayer = game.Players.LocalPlayer
+        local camera = workspace.CurrentCamera
+        if not localPlayer or not camera then return end
+        
+        local localCharacter = localPlayer.Character
+        local localTeam = localPlayer.Team
+        if not localCharacter then return end
+
+        -- Проверяем текущую цель
+        if self.LockedTarget then
+            local character = self.LockedTarget.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local head = character and character:FindFirstChild("Head")
+            
+            if character and humanoid and head then
+                if humanoid.Health <= 0 then
+                    self.LockedTarget = nil
+                    return
+                end
+                
+                -- Проверяем FOV относительно ЦЕНТРА ЭКРАНА
+                local screenPoint, onScreen = camera:WorldToViewportPoint(head.Position)
+                if onScreen then
+                    local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+                    local point = Vector2.new(screenPoint.X, screenPoint.Y)
+                    local distance = (center - point).Magnitude
+                    
+                    if distance > self.FOV then
+                        self.LockedTarget = nil
+                        return
+                    end
+                    
+                    if self.TeamCheck and self.LockedTarget.Team and localTeam and self.LockedTarget.Team == localTeam then
+                        self.LockedTarget = nil
+                        return
+                    end
+                    
+                    -- Наведение на цель
+                    local currentCF = camera.CFrame
+                    local targetPos = head.Position
+                    local newCFrame = CFrame.new(currentCF.Position, targetPos)
+                    camera.CFrame = currentCF:Lerp(newCFrame, self.Smoothness)
+                    return
+                end
+            end
+            self.LockedTarget = nil
+        end
+
+        -- Ищем новую цель
+        local closestDistance = self.FOV
+        local closestPlayer = nil
+        
+        for _, player in ipairs(game.Players:GetPlayers()) do
+            if player == localPlayer then continue end
+            
+            if self.TeamCheck and player.Team and localTeam and player.Team == localTeam then
+                continue
+            end
+            
+            local character = player.Character
+            if not character then continue end
+            
+            local humanoid = character:FindFirstChildOfClass("Humanoid")
+            local head = character:FindFirstChild("Head")
+            
+            if humanoid and humanoid.Health > 0 and head then
+                local screenPoint, onScreen = camera:WorldToViewportPoint(head.Position)
+                
+                if onScreen then
+                    -- Расчет от ЦЕНТРА ЭКРАНА
+                    local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+                    local point = Vector2.new(screenPoint.X, screenPoint.Y)
+                    local distance = (center - point).Magnitude
+                    
+                    if distance < closestDistance then
+                        closestDistance = distance
+                        closestPlayer = player
+                    end
+                end
+            end
+        end
+        
+        -- Фиксируем новую цель
+        if closestPlayer then
+            self.LockedTarget = closestPlayer
+        end
+    end)
+end
+
+-- Остановка аимбота
+function MobileAimbot:StopAimbot()
+    if self.AimConnection then
+        self.AimConnection:Disconnect()
+        self.AimConnection = nil
+    end
+    self.LockedTarget = nil
+end
+
+-- Обновление FOV (невидимое)
+function MobileAimbot:UpdateFOV()
+    if self.FOVIndicator then
+        self.FOVIndicator.Size = UDim2.new(0, self.FOV * 2, 0, self.FOV * 2)
+        self.FOVIndicator.Position = UDim2.new(0.5, -self.FOV, 0.5, -self.FOV)
+    end
+end
+
+-- Изменение FOV
+function MobileAimbot:SetFOV(newFOV)
+    self.FOV = math.clamp(newFOV, 60, 150)  -- Уменьшенный диапазон
+    self:UpdateFOV()
+end
+
+-- Инициализация
+function MobileAimbot:Init()
+    self:CreateGUI()
+    self:SetupDrag()
+    self:SetFOV(80)  -- Уменьшенный FOV по умолчанию
+    
+    self.ToggleBtn.MouseButton1Click:Connect(function()
+        self:ToggleAimbot()
+    end)
+    
+    self.TeamCheck = true
+    
+    warn("🎯 Mobile Aimbot LOADED!")
+    warn("📍 Drag panel to move")
+    warn("🔫 Tap button to toggle AUTO aimbot") 
+    warn("🎯 FOV: " .. self.FOV .. " (Hidden)")
+end
+
+-- Горячие клавиши для изменения FOV
+game:GetService("UserInputService").InputBegan:Connect(function(input)
+    if input.KeyCode == Enum.KeyCode.P then
+        MobileAimbot:SetFOV(MobileAimbot.FOV + 20)
+        warn("🎯 FOV increased to: " .. MobileAimbot.FOV)
+    elseif input.KeyCode == Enum.KeyCode.O then
+        MobileAimbot:SetFOV(MobileAimbot.FOV - 20)
+        warn("🎯 FOV decreased to: " .. MobileAimbot.FOV)
+    end
+end)
+
+-- Авто-запуск
+task.spawn(function()
+    wait(3)
+    MobileAimbot:Init()
+end)
+
+return MobileAimbot
+-- By @zood3llotgk :)
